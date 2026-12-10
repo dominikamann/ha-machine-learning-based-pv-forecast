@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 – 2026-12-11
+
+- Fixed: in the card's *Plants* view the actual-production lines used very light shades of the
+  plant colours and were barely visible on a white background (#3). They now use dark shades of
+  the same colours in a light theme and light shades in a dark theme, so they stand out against
+  the forecast areas and the card background in both.
+
 ## 0.9.9 – 2026-11-25
 
 - Fixed: between midnight and the moment this morning's forecast is recorded, the *Forecast curve*

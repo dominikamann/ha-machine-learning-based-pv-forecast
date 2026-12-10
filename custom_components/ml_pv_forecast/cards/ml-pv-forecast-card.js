@@ -89,8 +89,11 @@ const TEXT = {
 const COLORS = { forecast: "#29B6F6", band: "#81D4FA", actual: "#66BB6A", morning: "#B39DDB" };
 const VIEWS = ["overview", "today", "carousel", "plants", "review"];
 const PLANT_COLORS = ["#29B6F6", "#FFCA28", "#AB47BC", "#26A69A", "#EF5350", "#8D6E63"];
-// Lighter shades of the plant colours for the actual-production lines drawn over the areas.
-const PLANT_LIGHT = ["#E1F5FE", "#FFF8E1", "#F3E5F5", "#E0F2F1", "#FFEBEE", "#EFEBE9"];
+// Shades of the plant colours for the actual-production lines drawn over the areas. They must stand
+// out against the areas and against the card background, so the light theme gets dark shades and
+// the dark theme light ones (light shades vanished on white backgrounds, #3).
+const PLANT_DARK = ["#01579B", "#E65100", "#6A1B9A", "#00695C", "#B71C1C", "#4E342E"];
+const PLANT_LIGHT = ["#B3E5FC", "#FFE082", "#E1BEE7", "#B2DFDB", "#FFCDD2", "#D7CCC8"];
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 // Hide the inner apexcharts card frame so the charts sit flush inside this card.
@@ -308,6 +311,7 @@ class MlPvForecastCard extends HTMLElement {
     const changed =
       !previous ||
       previous.locale !== hass.locale ||
+      previous.themes?.darkMode !== hass.themes?.darkMode ||
       ids.join() !== this._renderedIds ||
       ids.some((id) => previous.states[id] !== hass.states[id]);
     this._renderedIds = ids.join();
@@ -424,7 +428,7 @@ class MlPvForecastCard extends HTMLElement {
     }
     // Rebuild the charts when the view, the day or the shown hours change (once an hour at most).
     const specs = this._specs(entityId, state, t);
-    const key = `${entityId}|${this._view}|${this._reviewIndex}|${this._cardWidth() < 500}|${weatherStep(this._cardWidth(), 24)}|${specs.map((s) => s.key).join(",")}`;
+    const key = `${entityId}|${this._view}|${this._reviewIndex}|${this._cardWidth() < 500}|${weatherStep(this._cardWidth(), 24)}|${!!this._hass.themes?.darkMode}|${specs.map((s) => s.key).join(",")}`;
     if (this._chartsKey !== key) {
       this._chartsKey = key;
       this._charts = [];
@@ -1008,6 +1012,7 @@ MlPvForecastCard.prototype._plantsSpec = function (t) {
   // The next days per plant, stacked, in one continuous chart.
   const plants = this._plantStates();
   const ids = plants.map((p) => p.entity_id);
+  const shades = this._hass.themes?.darkMode ? PLANT_LIGHT : PLANT_DARK;
   const hourly = (s) => s.attributes.hourly || [];
   const totals = {};
   plants.forEach((p) =>
@@ -1038,7 +1043,7 @@ MlPvForecastCard.prototype._plantsSpec = function (t) {
     height: 260,
     // Stacked by hand: series i shows the sum of plants 0..i. Drawn from the largest sum down, so
     // each plant's band sits on top of the ones before it.
-    // Forecast as areas, today's actual production as light step lines, both stacked by plant.
+    // Forecast as areas, today's actual production as contrasting step lines, both stacked by plant.
     // (Bars of several series would be drawn side by side, not on top of each other.)
     series: [
       ...plants
@@ -1052,7 +1057,7 @@ MlPvForecastCard.prototype._plantsSpec = function (t) {
         .reverse(),
       ...plants
         .map((p, i) =>
-          this._series(p.entity_id, `${p.attributes.plant} (${t.actual})`, PLANT_LIGHT[i % PLANT_LIGHT.length], GEN.stackedActual(ids.slice(0, i + 1), ids), {
+          this._series(p.entity_id, `${p.attributes.plant} (${t.actual})`, shades[i % shades.length], GEN.stackedActual(ids.slice(0, i + 1), ids), {
             type: "line",
             curve: "stepline",
             stroke_width: 2.5,

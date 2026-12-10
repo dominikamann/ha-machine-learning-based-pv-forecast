@@ -255,8 +255,9 @@ Five views, switched with the tabs at the top of the card:
 - **Day by day** (`carousel`) – today, tomorrow and the day after one at a time, full width,
   switching automatically every `interval` seconds; the dots jump to a day.
 - **Plants** – the next days per plant as stacked areas (their top edge is the total) and today's
-  actual production per plant as light lines on top, with a table of each plant's and the total
-  daily energy (today with the actual production so far in brackets).
+  actual production per plant as lines on top (dark in a light theme, light in a dark theme), with
+  a table of each plant's and the total daily energy (today with the actual production so far in
+  brackets).
 - **Review** – step back through the last 7 days with ‹ ›: this morning's forecast against the
   actual production, the hit rate with its direction (too pessimistic / too optimistic) and how
   many hours were inside the range.

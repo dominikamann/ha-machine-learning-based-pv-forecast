@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1 – 2026-12-18
+
+- Fixed: the nightly training started at 02:30:00 on every installation, so all of them asked
+  Open-Meteo for weather history in the same second, and Open-Meteo answered *HTTP 429 Too many
+  concurrent requests* (#4). The night run now starts at a fixed time between 01:00 and 03:30 that
+  is derived from the installation, and the Sunday training 30 minutes after it.
+- Fixed: when Open-Meteo failed the training of a plant that already had a model, the training
+  was only tried again the next night. It is now tried again every hour until it succeeds; the
+  current model keeps forecasting meanwhile.
+
 ## 1.0.0 – 2026-12-11
 
 - Fixed: in the card's *Plants* view the actual-production lines used very light shades of the

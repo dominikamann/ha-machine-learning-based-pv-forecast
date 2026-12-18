@@ -140,8 +140,8 @@ Per plant and for the total:
 | Production today | kWh | from the 15-minute actuals the forecast is checked against (a few minutes behind) |
 | Hit rate yesterday, hit rate 7 days | % | how close the morning forecast came to the actual production (100 % − deviation); `forecast_kwh`, `actual_kwh`, `in_band`, `days`, `tendency_pct` (7 days: + too optimistic, − too pessimistic) |
 
-Forecast error sensors stay *unknown* (attribute `status: collecting`) until the nightly evaluation at
-02:30 has archived forecasts to compare: the short horizons after the first night, the day horizons
+Forecast error sensors stay *unknown* (attribute `status: collecting`) until the nightly evaluation
+(between 01:00 and 03:30, at a fixed time per installation) has archived forecasts to compare: the short horizons after the first night, the day horizons
 after one to two days. The forecast error is the mean absolute error over the last 30 days as a percentage of actual production
 (lower is better). `skill` compares with simply repeating the previous period (above 0 is better
 than that). Windows in which neither P90 nor the actual energy reach 0.5 % of the plant's power over
@@ -348,7 +348,11 @@ lost 1–2 days.
 
 ## Retrain now
 
-Models are retrained every Sunday and, while they are still learning, every night. To retrain
+Models are retrained every Sunday and, while they are still learning, every night. The night run
+starts at a fixed time between 01:00 and 03:30 that differs from installation to installation, so
+that not every installation asks Open-Meteo at the same moment; the Sunday training follows 30
+minutes later. If Open-Meteo fails a training, it is tried again every hour, and the current model
+keeps forecasting meanwhile. To retrain
 right away (e.g. after changing panels), call the action **`ml_pv_forecast.retrain`**, optionally
 with `plant: <name>`:
 

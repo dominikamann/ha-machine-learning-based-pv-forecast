@@ -388,3 +388,47 @@ async def test_variants_option_off_trains_only_the_standard(recorder_mock, hass,
     await coordinator.async_train(plant.plant_id)
     assert plant.model.variant == "standard"
     assert set(plant.variant_scores) == {"standard"}
+
+
+def test_nightly_runs_are_spread_over_the_night():
+    # At one shared time every installation asked Open-Meteo in the same second (#4).
+    from custom_components.ml_pv_forecast.coordinator import WEEKLY_AFTER_NIGHTLY, nightly_time
+
+    def seconds(t):
+        return t["hour"] * 3600 + t["minute"] * 60 + t["second"]
+
+    times = [seconds(nightly_time(f"entry{i}")) for i in range(200)]
+    assert all(3600 <= t < 3 * 3600 + 1800 for t in times)  # 01:00 to 03:30
+    assert len(set(times)) > 150  # spread, not bunched
+    assert seconds(nightly_time("entry1")) == seconds(nightly_time("entry1"))  # fixed per entry
+    later = seconds(nightly_time("entry1", WEEKLY_AFTER_NIGHTLY))
+    assert later - seconds(nightly_time("entry1")) == WEEKLY_AFTER_NIGHTLY.total_seconds()
+
+
+@pytest.mark.slow
+async def test_failed_training_with_a_model_is_retried(recorder_mock, hass, open_meteo):
+    # Before, a plant that had a model was only trained again the next night (#4).
+    entry = await setup_plant(hass, open_meteo)
+    coordinator = entry.runtime_data
+    plant = next(iter(coordinator.plants.values()))
+    before = plant.model
+    working = open_meteo.history_leads.side_effect
+
+    async def busy(*args, **kwargs):
+        raise OpenMeteoError("HTTP 429 Too many concurrent requests")
+
+    open_meteo.history_leads.side_effect = busy
+    await coordinator.async_train(plant.plant_id)
+    assert plant.model is before and plant.train_failing_since is not None
+    assert plant.retry_at is not None
+
+    open_meteo.history_leads.side_effect = working
+    await coordinator.async_refresh()  # not due yet
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert plant.train_failing_since is not None
+
+    plant.retry_at -= timedelta(hours=2)
+    await coordinator.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert plant.train_failing_since is None and plant.error is None
+    assert plant.model is not before

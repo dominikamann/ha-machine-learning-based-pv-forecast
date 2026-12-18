@@ -57,6 +57,12 @@ WEATHER_MAX_AGE = timedelta(minutes=55)
 WEATHER_REPAIR_AFTER = timedelta(hours=3)
 ENTITY_REPAIR_AFTER = timedelta(minutes=30)
 TRAIN_RETRY_AFTER = timedelta(hours=1)
+# The nightly run starts at a fixed time per installation, spread over 01:00-03:30 local time:
+# at one shared time every installation asked Open-Meteo in the same second, which answered
+# "Too many concurrent requests" (#4). The weekly training follows 30 minutes later.
+NIGHTLY_FROM = timedelta(hours=1)
+NIGHTLY_SPREAD = timedelta(hours=2, minutes=30)
+WEEKLY_AFTER_NIGHTLY = timedelta(minutes=30)
 # The first training downloads years of weather; Open-Meteo is often busy for hours (limits, 5xx).
 TRAIN_REPAIR_AFTER = timedelta(days=1)
 EVALUATION_DAYS = 30
@@ -67,6 +73,17 @@ MORNING_HOUR = 5
 MORNING_UNTIL_HOUR = 10  # a "morning forecast" issued later than this would be misleading
 REVIEW_DAYS = 7
 BACKFILL = timedelta(days=10)  # Home Assistant keeps 5-minute statistics for 10 days by default
+
+
+def nightly_time(entry_id: str, later: timedelta = timedelta()) -> dict[str, int]:
+    """Local hour, minute and second of the nightly run of this installation (plus ``later``).
+
+    Derived from the config entry ID, so it stays the same across restarts.
+    """
+    spread = int(NIGHTLY_SPREAD.total_seconds())
+    offset = int(hashlib.sha256(entry_id.encode()).hexdigest(), 16) % spread
+    seconds = int((NIGHTLY_FROM + later).total_seconds()) + offset
+    return {"hour": seconds // 3600, "minute": seconds // 60 % 60, "second": seconds % 60}
 
 
 def should_freeze(local_now: datetime, frozen_day: str | None) -> bool:
@@ -179,8 +196,14 @@ class MlPvCoordinator(DataUpdateCoordinator[dict[str, PlantForecast]]):
     def async_start(self) -> None:
         """Start training, evaluation and the schedules once the first refresh succeeded."""
         self._unsubscribe = [
-            async_track_time_change(self.hass, self._nightly, hour=2, minute=30, second=0),
-            async_track_time_change(self.hass, self._weekly, hour=3, minute=0, second=0),
+            async_track_time_change(
+                self.hass, self._nightly, **nightly_time(self.config_entry.entry_id)
+            ),
+            async_track_time_change(
+                self.hass,
+                self._weekly,
+                **nightly_time(self.config_entry.entry_id, WEEKLY_AFTER_NIGHTLY),
+            ),
         ]
         self._background(self.async_evaluate(dt_util.utcnow()), "evaluate")
         # Train only once Home Assistant has started: sensors of integrations that load after us
@@ -381,6 +404,15 @@ class MlPvCoordinator(DataUpdateCoordinator[dict[str, PlantForecast]]):
         forecasts: dict[str, PlantForecast] = {}
         actuals: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for plant in self.plants.values():
+            if (
+                plant.model is not None
+                and plant.train_failing_since is not None
+                and plant.retry_at is not None
+                and now >= plant.retry_at
+                and not plant.lock.locked()
+            ):
+                # Open-Meteo failed a training: try again; the active model forecasts meanwhile.
+                self._start_training(plant)
             if plant.model is None:
                 # No model yet (first start, or training failed): retry once the sensor is usable.
                 retry_due = plant.retry_at is None or now >= plant.retry_at
@@ -660,6 +692,9 @@ class MlPvCoordinator(DataUpdateCoordinator[dict[str, PlantForecast]]):
             plant.retry_at = start + step + timedelta(minutes=5)
         else:
             _LOGGER.warning("Training %s failed, retrying later: %s", plant.name, err)
+            if plant.model is not None:
+                # Without a model the forecast refresh retries anyway; with one, only this does.
+                plant.retry_at = now + TRAIN_RETRY_AFTER
         if now - plant.train_failing_since < TRAIN_REPAIR_AFTER:
             return
         if plant.model is None:

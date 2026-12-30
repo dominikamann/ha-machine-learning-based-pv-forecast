@@ -17,6 +17,9 @@ dev = [
 
 [tool.uv]
 package = false
+# The test plugin still pins Home Assistant 2026.10, which wants Pillow 12. Home Assistant 2026.12 ships 13, which
+# fixes a list of security advisories. Test environment only: drop this once the plugin has caught up.
+override-dependencies = ["pillow>=13.0.0"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
